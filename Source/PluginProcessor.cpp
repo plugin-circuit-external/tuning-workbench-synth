@@ -401,7 +401,7 @@ void TuningworkbenchsynthAudioProcessor::notesChanged( const int *ons, int onp, 
     */
     if( ! ( *vco_on || *pluck_on || *sub_on ) )
     {
-        *vco_on = 1.0; // this will get re-written in the async update
+        // not *vco_on: with the new value there already, the parameter wouldn't get into the state
         auto vo = parameters.getParameter( "vco_on" );
         vo->beginChangeGesture();
         vo->setValueNotifyingHost( 1.0 );

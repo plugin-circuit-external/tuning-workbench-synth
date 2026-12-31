@@ -17,7 +17,8 @@ The sound is the same to the bit as the original's with JUCE 7.0.5, for all note
 - **Mappings** with numbers above 10000 are refused. They could keep the program busy for minutes.
 - **State:** a saved state says if it has the standard mapping. The original keeps the mapping it had when it loads such a state. Old
   presets and those of the original load as they do there. A value that is no number gets the default.
-- **Bugs of the original:** "Open" on the tab "KBM" loaded the file as a scale. The preset "Facets 15" was read with the length of another one.
+- **Bugs of the original:** "Load" on the tab "KBM File" loaded the file as a scale. The preset "Facets 15" was read with the length of another one.
+  An oscillator that a note had switched on wasn't in the state, so that a saved session was silent.
 - A reset by the host ends the notes and clears the delay.
 - `TWS_HEADLESS` leaves out the editor in the module. The notes the table shows come to the page from the module.
 - Menus and file dialogs don't block. The "Advanced Scale Editor" has its button for closing on the left, because its window is wider than the page.
@@ -29,7 +30,20 @@ The sound is the same to the bit as the original's with JUCE 7.0.5, for all note
 
 - "Help" does nothing.
 - If all oscillators are off, a note switches on the first one, but only while the editor is open.
+- Its sounds have an offset (DC), about -23 dB with the first sound.
 
 ## What doesn't work
 
-- Dropping scale files and presets onto the editor. Use "Open" and "Presets".
+- Dropping scale files and presets onto the editor. Use "Load" and "Presets".
+
+Many voices with unison at high sample rates need much computing time.
+
+## What works
+
+Tested in Chromium, WebKit and Firefox: notes, whose frequencies were measured in several scales, sliders and switches, presets (built in, saved
+and loaded), loading, exporting, typing and resetting scales and mappings, a damaged scale, the table and its menu, "Advanced", "Generate" and
+"About", sessions, and a knob and a scale while the audio is stopped.
+
+## Not tested
+
+The page in a native host, and touch.
