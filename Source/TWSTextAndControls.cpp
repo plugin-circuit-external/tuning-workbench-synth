@@ -168,21 +168,28 @@ void TWSTextAndControls::buttonClicked (Button* buttonThatWasClicked)
     else if (buttonThatWasClicked == openButton.get())
     {
         //[UserButtonCode_openButton] -- add your button handler code here..
-        FileChooser fc( isSCL ? "Open SCL File" : "Open KBM File", File(), isSCL ? "*.scl" : "*.kbm" );
-        if( fc.browseForFileToOpen() )
+        fileChooser = std::make_unique<FileChooser>( isSCL ? "Open SCL File" : "Open KBM File", File(), isSCL ? "*.scl" : "*.kbm" );
+        fileChooser->launchAsync( FileBrowserComponent::openMode | FileBrowserComponent::canSelectFiles, [this]( const FileChooser &fc )
         {
+            if( fc.getResult() == File() )
+                return;
             auto s = fc.getResult().loadFileAsString();
-            processor.setSCL(s);
-        }
+            if( this->isSCL )
+                processor.setSCL(s);
+            else
+                processor.setKBM(s);
+        } );
         //[/UserButtonCode_openButton]
     }
     else if (buttonThatWasClicked == exportButton.get())
     {
         //[UserButtonCode_exportButton] -- add your button handler code here..
-        FileChooser fc( isSCL ? "Export SCL File" : "Export KBM File", File(), isSCL ? "*.scl" : "*.kbm" );
-        if( fc.browseForFileToSave(true) )
+        fileChooser = std::make_unique<FileChooser>( isSCL ? "Export SCL File" : "Export KBM File", File( isSCL ? "/scale.scl" : "/mapping.kbm" ), isSCL ? "*.scl" : "*.kbm" );
+        fileChooser->launchAsync( FileBrowserComponent::saveMode | FileBrowserComponent::canSelectFiles | FileBrowserComponent::warnAboutOverwriting, [this]( const FileChooser &fc )
         {
             auto f = fc.getResult();
+            if( f == File() )
+                return;
             if( ! f.replaceWithText( textEditor->getText() ) )
             {
                 AlertWindow::showMessageBoxAsync( AlertWindow::AlertIconType::WarningIcon,
@@ -191,7 +198,7 @@ void TWSTextAndControls::buttonClicked (Button* buttonThatWasClicked)
                                                   "OK" );
 
             }
-        }
+        } );
         //[/UserButtonCode_exportButton]
     }
     else if (buttonThatWasClicked == resetButton.get())
@@ -214,6 +221,10 @@ void TWSTextAndControls::buttonClicked (Button* buttonThatWasClicked)
                 ed->addScaleTextEditedListener( this );
                 advancedWindow = new surgesynthteam::ScaleEditorWindow( ed );
                 advancedWindow->onCloseButton = [this](){ this->advancedWindow = nullptr; };
+#if TWS_PAGE // its window is wider than the page's canvas: the button to close it has to be inside
+                advancedWindow->setTitleBarButtonsRequired( DocumentWindow::closeButton, true );
+                advancedWindow->setTopLeftPosition( 0, 0 );
+#endif
                 advancedWindow->setVisible( true );
             }
         }
@@ -223,6 +234,7 @@ void TWSTextAndControls::buttonClicked (Button* buttonThatWasClicked)
             DialogWindow::LaunchOptions options;
             options.content.setOwned(ed);
             options.dialogTitle = "KBM Generator";
+            options.componentToCentreAround = getTopLevelComponent();
             options.escapeKeyTriggersCloseButton = true;
             options.useNativeTitleBar = false;
             options.resizable = false;

@@ -22,7 +22,7 @@ public:
 };
 
 //==============================================================================
-class TWSVoice   : public SynthesiserVoice, public TuningUpdatedListener
+class TWSVoice   : public SynthesiserVoice
 {
 public:
     TWSVoice(TuningworkbenchsynthAudioProcessor *i);
@@ -47,7 +47,9 @@ public:
     }
 
     void renderNextBlock (AudioSampleBuffer& outputBuffer, int startSample, int numSamples) override;
-    virtual void tuningUpdated( const Tunings::Tuning &newTuning ) override;
+    void setCurrentPlaybackSampleRate( double newRate ) override;
+    void retune() { needsRetune = true; }
+    void silence();
 
     std::atomic<int> synthModWheel;
 
@@ -59,6 +61,7 @@ private:
     double pitchWheelNoteShift();
         
     double frequencyForFractionalNote( double fracNote );
+    void setPluckSampleDelay( double frequency );
         
     int noteNum;
     double pwAmount;
@@ -85,7 +88,7 @@ private:
 
     // Pluck oscillator
     std::vector<float> pluckDelayLine;
-    size_t pluckDelayLineSize;
+    size_t pluckDelayLineSize = 0;
     float pluckSampleDelay, fracPluckSampleDelay;
     int iPluckSampleDelay;
     size_t pluckDelayPos;

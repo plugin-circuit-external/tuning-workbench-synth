@@ -1,0 +1,21 @@
+version = "0.9.0"
+title = "Tuning Workbench Synth"
+description = "Synthesiser for trying out microtonal scales and keyboard mappings"
+authors = ["Paul Walker", "TheWaveWarden"]
+license = "GPL-3.0-only"
+homepage = "https://surge-synth-team.org/tuning-workbench-synth/"
+own = ["Resources/factory_patches", "Resources/TWSLogo_Inverted_NoBG_120.png"]
+
+[upstream]
+repository = "https://github.com/surge-synthesizer/tuning-workbench-synth"
+commit = "ddf9cef1afc65e6065117a273ba8e06c753f0fd7"
+changes = "Built for WebAssembly, with the editor as a separate web module, and a tuning that can change while it plays."
+
+[[component]]
+name = "Fira Code"
+kind = "font"
+license = "OFL-1.1"
+url = "https://github.com/tonsky/FiraCode"
+copyright = ["Copyright 2012-2015 The Fira Code Project Authors (https://github.com/tonsky/FiraCode)"]
+paths = ["Resources/FiraCode-Regular.ttf"]
+notice = ["kit:licenses/fonts/OFL-1.1.txt"]

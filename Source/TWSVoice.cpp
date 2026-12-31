@@ -118,14 +118,7 @@ void TWSVoice::startNote (int midiNoteNumber, float velocity,
 #define _D(x) " " << #x << "=" << x
 
         // Set up the pluck
-        if( pluckDelayLine.size() != getSampleRate() )
-        {
-            pluckDelayLine.resize(getSampleRate());
-            pluckDelayLineSize = getSampleRate();
-        }
-        pluckSampleDelay = 1.0 / ( frequencyForFractionalNote( midiNoteNumber + pitchWheelNoteShift() ) / getSampleRate() );
-        iPluckSampleDelay = std::floor(pluckSampleDelay);
-        fracPluckSampleDelay = pluckSampleDelay - iPluckSampleDelay;
+        setPluckSampleDelay( frequencyForFractionalNote( midiNoteNumber + pitchWheelNoteShift() ) );
         pluckAttenNorm = 44100 / getSampleRate() / 10.0;
         
         pluckDelayPos = iPluckSampleDelay + 10; // enough room for the filter
@@ -498,6 +491,8 @@ void TWSVoice::renderNextBlock (AudioSampleBuffer& outputBuffer, int startSample
             currentAngle[i] += angleDelta[i];
             if( currentAngle[i] > 1.0 )
                 currentAngle[i] -= 1.0;
+            if( currentAngle[i] > 1.0 ) // above the sample rate
+                currentAngle[i] -= std::floor( currentAngle[i] );
         }
         
         if( recalcCycle )
@@ -522,6 +517,8 @@ void TWSVoice::renderNextBlock (AudioSampleBuffer& outputBuffer, int startSample
             subAngle += subAngleDelta;
             if( subAngle > 1 )
                 subAngle -= 1;
+            if( subAngle > 1 )
+                subAngle -= std::floor( subAngle );
             sampleL += oscSqr;
             sampleR += oscSqr;
         }
@@ -540,6 +537,7 @@ void TWSVoice::renderNextBlock (AudioSampleBuffer& outputBuffer, int startSample
             long agop1 = ago + 1;
             if( ago < 0 ) ago += pluckDelayLineSize;
             if( agop1 < 0 ) agop1 += pluckDelayLineSize;
+            if( agop1 >= (long) pluckDelayLineSize ) agop1 = 0;
             // for now - interp this
             float mixvalue = (1.0 - fracPluckSampleDelay ) * pluckDelayLine[ago] + fracPluckSampleDelay * pluckDelayLine[agop1];
 
@@ -561,10 +559,7 @@ void TWSVoice::renderNextBlock (AudioSampleBuffer& outputBuffer, int startSample
 
             if( recalcCycle )
             {
-                pluckSampleDelay = 1.0 / ( frequencyForFractionalNote( noteNum + pitchWheelNoteShift()  + *(p->lfo_pitch) * lfoVal )
-                                           / getSampleRate() );
-                iPluckSampleDelay = std::floor(pluckSampleDelay);
-                fracPluckSampleDelay = pluckSampleDelay - iPluckSampleDelay;
+                setPluckSampleDelay( frequencyForFractionalNote( noteNum + pitchWheelNoteShift()  + *(p->lfo_pitch) * lfoVal ) );
             }
         }
 
@@ -606,8 +601,8 @@ double TWSVoice::frequencyForFractionalNote( double fnote )
     int bn = std::floor( fnote );
     double frac = fnote - bn;
 
-    auto noteDown = p->tuning.frequencyForMidiNote( bn );
-    auto noteUp   = p->tuning.frequencyForMidiNote( bn + 1 );
+    auto noteDown = p->frequencies.get( bn );
+    auto noteUp   = p->frequencies.get( bn + 1 );
 
     auto res = noteDown * ( 1 - frac ) + noteUp * frac;
     
@@ -623,8 +618,27 @@ double TWSVoice::pitchWheelNoteShift() {
         return pwAmount * ( *(p->pb_up ));
 }
 
-void TWSVoice::tuningUpdated( const Tunings::Tuning &newTuning ) {
-    needsRetune = true;
+void TWSVoice::setPluckSampleDelay( double frequency )
+{
+    // Below one hertz the delay line would be too short, above the sample rate there is none
+    pluckSampleDelay = jlimit( 1.0f, (float) pluckDelayLineSize - 12.0f, (float) ( 1.0 / ( frequency / getSampleRate() ) ) );
+    iPluckSampleDelay = std::floor(pluckSampleDelay);
+    fracPluckSampleDelay = pluckSampleDelay - iPluckSampleDelay;
+}
+
+void TWSVoice::setCurrentPlaybackSampleRate( double newRate )
+{
+    SynthesiserVoice::setCurrentPlaybackSampleRate( newRate );
+    pluckDelayLine.resize( (size_t) newRate );
+    pluckDelayLineSize = pluckDelayLine.size();
+}
+
+void TWSVoice::silence()
+{
+    ampenv.reset();
+    pluckenv.reset();
+    filtenv.reset();
+    clearCurrentNote();
 }
 
 
@@ -650,24 +664,39 @@ void TWSSynthesiser::handleController( int chan, int cont, int val )
     Synthesiser::handleController(chan, cont, val);
 }
 
+void TWSSynthesiser::setCurrentPlaybackSampleRate( double newRate )
+{
+    Synthesiser::setCurrentPlaybackSampleRate( newRate );
+
+    if( lineL.size() < newRate * MAX_DELAY_TIME + 100 )
+    {
+        lineL.resize( newRate * MAX_DELAY_TIME + 100 );
+        lineR.resize( newRate * MAX_DELAY_TIME + 100 );
+        clearDelay();
+    }
+}
+
+void TWSSynthesiser::reset()
+{
+    for( int i=0; i<getNumVoices(); ++i )
+        static_cast<TWSVoice *>( getVoice(i) )->silence();
+    clearDelay();
+}
+
+void TWSSynthesiser::clearDelay()
+{
+    std::fill( lineL.begin(), lineL.end(), 0.0f );
+    std::fill( lineR.begin(), lineR.end(), 0.0f );
+    delayPos = 0;
+    delaySize = lineL.size();
+}
+
 /*
 ** This is where we can place per-synth as opposed to per-voice things
 ** in our case: a delay line and a saturator and a master gain
 */
 void TWSSynthesiser::renderVoices( AudioBuffer<float> &b, int s, int n )
 {
-    if( lineL.size() < getSampleRate() * MAX_DELAY_TIME + 100 )
-    {
-        lineL.resize( getSampleRate() * MAX_DELAY_TIME + 100 );
-        lineR.resize( getSampleRate() * MAX_DELAY_TIME + 100 );
-        for( int i=0; i<lineL.size(); ++i )
-        {
-            lineL[i] = 0;
-            lineR[i] = 0;
-        }
-        delayPos = 0;
-        delaySize = lineL.size();
-    }
     Synthesiser::renderVoices(b,s,n);
 
     if( *(processor.delay_on) != 0 )
@@ -716,15 +745,7 @@ void TWSSynthesiser::renderVoices( AudioBuffer<float> &b, int s, int n )
     else
     {
         if( lastDelayOn )
-        {
-            for( int i=0; i<lineL.size(); ++i )
-            {
-                lineL[i] = 0;
-                lineR[i] = 0;
-            }
-            delayPos = 0;
-            delaySize = lineL.size();
-        }
+            clearDelay();
         lastDelayOn = false;
     }
 

@@ -14,6 +14,10 @@
 #include "Tunings.h"
 #include <set>
 #include "TuningListener.h"
+#include "Frequencies.h"
+#if TWS_HEADLESS
+#include "../wclap/held_notes.h"
+#endif
 
 //==============================================================================
 /**
@@ -26,14 +30,17 @@ class TuningworkbenchsynthAudioProcessor;
 class TWSSynthesiser : public Synthesiser {
 public:
     TWSSynthesiser(TuningworkbenchsynthAudioProcessor &p);
+    void setCurrentPlaybackSampleRate( double newRate ) override;
+    void reset();
 protected:
     TuningworkbenchsynthAudioProcessor &processor;
     virtual void renderVoices( AudioBuffer<float> &b, int s, int n ) override;
     virtual void handleController( int chan, int cont, int val ) override;
     
+    void clearDelay();
     std::vector<float> lineL, lineR;
-    size_t delayPos;
-    size_t delaySize;
+    size_t delayPos = 0;
+    size_t delaySize = 0;
     bool lastDelayOn = true;
 
     SmoothedValue<float> delayT, delayFB, delayWet, delayDry;
@@ -50,6 +57,7 @@ public:
     //==============================================================================
     void prepareToPlay (double sampleRate, int samplesPerBlock) override;
     void releaseResources() override;
+    void reset() override;
 
     bool isBusesLayoutSupported (const BusesLayout& layouts) const override;
 
@@ -93,6 +101,8 @@ public:
 
     void retune();
 
+    void notesChanged( const int *ons, int onp, const int *offs, int offp );
+
     std::set< TuningUpdatedListener * > tuningListeners;
 
     void addNotesOnChangedListener( NotesOnChangedListener *l ) { noteListeners.insert( l ); }
@@ -100,6 +110,10 @@ public:
     std::set< NotesOnChangedListener * > noteListeners;
 
     Tunings::Tuning tuning;
+    Frequencies frequencies; // those of the tuning, for the audio thread
+#if TWS_HEADLESS
+    HeldNotes heldNotes; // for the editor in the page
+#endif
     String currentSCLString = "", currentKBMString = "";
     
     friend class TWSVoice;

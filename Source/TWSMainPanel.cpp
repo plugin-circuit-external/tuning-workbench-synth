@@ -1268,6 +1268,7 @@ void TWSMainPanel::buttonClicked (Button* buttonThatWasClicked)
         DialogWindow::LaunchOptions options;
         options.content.setOwned(te);
         options.dialogTitle = "About";
+        options.componentToCentreAround = this;
         options.escapeKeyTriggersCloseButton = true;
         options.useNativeTitleBar = false;
         options.resizable = false;
@@ -1578,15 +1579,23 @@ void TWSMainPanel::doPresetMenu()
     auto ri = presetButton->getScreenBounds();
     // ri.setY( ri.getY() + presetButton->getHeight() );
 
-    auto res = presetMenu->showAt( ri );
+    presetMenu->showMenuAsync( PopupMenu::Options().withTargetScreenArea( ri ), [this]( int res ) { presetMenuDone( res ); } );
+}
+
+void TWSMainPanel::presetMenuDone( int res )
+{
     switch( res )
     {
+    case 0:
+        break;
     case 10000:
     {
-        FileChooser fc( "Save Preset As..", File(), "*.twsxml" );
-        if( fc.browseForFileToSave(true) )
+        fileChooser = std::make_unique<FileChooser>( "Save Preset As..", File( "/preset.twsxml" ), "*.twsxml" );
+        fileChooser->launchAsync( FileBrowserComponent::saveMode | FileBrowserComponent::canSelectFiles | FileBrowserComponent::warnAboutOverwriting, [this]( const FileChooser &fc )
         {
             auto f = fc.getResult();
+            if( f == File() )
+                return;
             MemoryBlock b;
             processor.getStateInformation(b);
             if( ! f.replaceWithData( b.getData(),b.getSize() ) )
@@ -1596,19 +1605,21 @@ void TWSMainPanel::doPresetMenu()
                                                   "An unknown error occured streaming data to file",
                                                   "OK" );
             }
-        }
+        } );
         break;
     }
     case 10001:
     {
-        FileChooser fc( "Load Preset From...", File(), "*.twsxml" );
-        if( fc.browseForFileToOpen() )
+        fileChooser = std::make_unique<FileChooser>( "Load Preset From...", File(), "*.twsxml" );
+        fileChooser->launchAsync( FileBrowserComponent::openMode | FileBrowserComponent::canSelectFiles, [this]( const FileChooser &fc )
         {
             auto f = fc.getResult();
+            if( f == File() )
+                return;
             MemoryBlock b;
             f.loadFileAsData( b );
             processor.setStateInformation( b.getData(), (int)b.getSize() );
-        }
+        } );
         break;
     }
     default:

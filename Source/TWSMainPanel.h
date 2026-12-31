@@ -90,6 +90,8 @@ private:
     std::vector<std::unique_ptr<ButtonAttachment>> buttonAttachments;
     std::vector<std::pair<std::string,TWSLambdaParamListener*>> lambdaAtttachments;
     std::unique_ptr<PopupMenu> presetMenu;
+    void presetMenuDone( int result );
+    std::unique_ptr<FileChooser> fileChooser;
 
     //[/UserVariables]
 

@@ -83,6 +83,7 @@ private:
     //[UserVariables]   -- You can add your own custom variables in this section.
     bool isSCL;
     bool supressFirstTextChange;
+    std::unique_ptr<FileChooser> fileChooser;
     TuningworkbenchsynthAudioProcessor &processor;
     surgesynthteam::ScaleEditorWindow *advancedWindow = nullptr;
     //[/UserVariables]

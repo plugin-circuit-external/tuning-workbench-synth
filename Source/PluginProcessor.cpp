@@ -10,7 +10,10 @@
 
 #include "TWSVoice.h"
 #include "PluginProcessor.h"
+#include "BinaryData.h"
+#if ! TWS_HEADLESS // the WebCLAP module: its editor is in the page
 #include "PluginEditor.h"
+#endif
 
 
 
@@ -161,9 +164,7 @@ TuningworkbenchsynthAudioProcessor::TuningworkbenchsynthAudioProcessor()
 {
     for( int i=0; i<32; ++i )
     {
-        auto v = new TWSVoice(this);
-        addTuningUpdatedListener( v );
-        synth.addVoice( v );
+        synth.addVoice( new TWSVoice(this) );
     }
 
     synth.addSound( new TWSSound( this ) );
@@ -244,7 +245,7 @@ TuningworkbenchsynthAudioProcessor::TuningworkbenchsynthAudioProcessor()
     factoryPresets.push_back( mt( "TWS Init ", BinaryData::TWS_Init_twsxml, BinaryData::TWS_Init_twsxmlSize ) );
     factoryPresets.push_back( mt( "Pads", 0, 0 ) );             
     factoryPresets.push_back( mt( "Discovery", BinaryData::Discovery_twsxml, BinaryData::Discovery_twsxmlSize ) );              
-    factoryPresets.push_back( mt( "Facets 15", BinaryData::Facets_15_twsxml, BinaryData::Just_Frippertonics_twsxmlSize ) );              
+    factoryPresets.push_back( mt( "Facets 15", BinaryData::Facets_15_twsxml, BinaryData::Facets_15_twsxmlSize ) );              
     factoryPresets.push_back( mt( "On Whole Tones", BinaryData::On_Whole_Tones_twsxml, BinaryData::On_Whole_Tones_twsxmlSize ) );              
     factoryPresets.push_back( mt( "Swell Pulse", BinaryData::Swell_Pulse_Pad_twsxml, BinaryData::Swell_Pulse_Pad_twsxmlSize ) );              
     factoryPresets.push_back( mt( "Xenarctica", BinaryData::Xenarctica_twsxml, BinaryData::Xenarctica_twsxmlSize ) );              
@@ -264,12 +265,6 @@ TuningworkbenchsynthAudioProcessor::TuningworkbenchsynthAudioProcessor()
 
 TuningworkbenchsynthAudioProcessor::~TuningworkbenchsynthAudioProcessor()
 {
-    for( int i=0; i<synth.getNumVoices(); ++i )
-    {
-        auto tl = dynamic_cast<TuningUpdatedListener*>( synth.getVoice(i) );
-        if( tl )
-            removeTuningUpdatedListener( tl );
-    }
 }
 
 //==============================================================================
@@ -328,6 +323,14 @@ void TuningworkbenchsynthAudioProcessor::prepareToPlay (double sampleRate, int s
     synth.setCurrentPlaybackSampleRate( sampleRate );
 }
 
+void TuningworkbenchsynthAudioProcessor::reset()
+{
+    synth.reset();
+#if TWS_HEADLESS
+    heldNotes.clear();
+#endif
+}
+
 void TuningworkbenchsynthAudioProcessor::releaseResources()
 {
     // When playback stops, you can use this as an opportunity to free up any
@@ -351,6 +354,13 @@ bool TuningworkbenchsynthAudioProcessor::isBusesLayoutSupported (const BusesLayo
 
 void TuningworkbenchsynthAudioProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer& midiMessages)
 {
+    if( frequencies.update() )
+        for( int i=0; i<synth.getNumVoices(); ++i )
+            static_cast<TWSVoice *>( synth.getVoice(i) )->retune();
+
+#if TWS_HEADLESS
+    heldNotes.follow( midiMessages );
+#else
     if( noteListeners.size() > 0 )
     {
         bool noteTog = false;
@@ -377,29 +387,33 @@ void TuningworkbenchsynthAudioProcessor::processBlock (AudioBuffer<float>& buffe
         }
 
         if( noteTog )
-        {
-            /*
-            ** We have to have at least one oscillator on (although this is a rare case)
-            */
-            if( ! ( *vco_on || *pluck_on || *sub_on ) )
-            {
-                *vco_on = 1.0; // this will get re-written in the async update
-                auto vo = parameters.getParameter( "vco_on" );
-                vo->beginChangeGesture();
-                vo->setValueNotifyingHost( 1.0 );
-                vo->endChangeGesture();
-            }
-            for( auto l : noteListeners )
-            {
-                for( int i=0; i<onp; ++i )
-                    l->noteOn( ons[i] );
-                for( int i=0; i<offp; ++i )
-                    l->noteOff( offs[i] );
-            }
-        }
+            notesChanged( ons, onp, offs, offp );
     }
+#endif
 
     synth.renderNextBlock(buffer, midiMessages, 0, buffer.getNumSamples() );
+}
+
+void TuningworkbenchsynthAudioProcessor::notesChanged( const int *ons, int onp, const int *offs, int offp )
+{
+    /*
+    ** We have to have at least one oscillator on (although this is a rare case)
+    */
+    if( ! ( *vco_on || *pluck_on || *sub_on ) )
+    {
+        *vco_on = 1.0; // this will get re-written in the async update
+        auto vo = parameters.getParameter( "vco_on" );
+        vo->beginChangeGesture();
+        vo->setValueNotifyingHost( 1.0 );
+        vo->endChangeGesture();
+    }
+    for( auto l : noteListeners )
+    {
+        for( int i=0; i<onp; ++i )
+            l->noteOn( ons[i] );
+        for( int i=0; i<offp; ++i )
+            l->noteOff( offs[i] );
+    }
 }
 
 //==============================================================================
@@ -410,7 +424,11 @@ bool TuningworkbenchsynthAudioProcessor::hasEditor() const
 
 AudioProcessorEditor* TuningworkbenchsynthAudioProcessor::createEditor()
 {
+#if TWS_HEADLESS
+    return nullptr;
+#else
     return new TuningworkbenchsynthAudioProcessorEditor (*this, parameters);
+#endif
 }
 
 //==============================================================================
@@ -426,6 +444,8 @@ void TuningworkbenchsynthAudioProcessor::getStateInformation (MemoryBlock& destD
     sclx->addTextElement(currentSCLString);
     auto kbmx = txml->createNewChildElement( "kbm" );
     kbmx->addTextElement(currentKBMString);
+    if( currentKBMString.isEmpty() )
+        kbmx->setAttribute( "standard", 1 ); // or whoever loads this keeps the mapping they had
 
     copyXmlToBinary (*xml, destData);
 }
@@ -436,6 +456,11 @@ void TuningworkbenchsynthAudioProcessor::setStateInformation (const void* data, 
 
     if (xmlState.get() != nullptr)
     {
+        // A value that is no number gets the default
+        for( auto *param : xmlState->getChildIterator() )
+            if( ! std::isfinite( param->getDoubleAttribute( "value" ) ) )
+                param->removeAttribute( "value" );
+
         if (xmlState->hasTagName (parameters.state.getType()))
             parameters.replaceState (ValueTree::fromXml (*xmlState));
 
@@ -468,6 +493,12 @@ void TuningworkbenchsynthAudioProcessor::setStateInformation (const void* data, 
                     needsRT = true;
                     setKBM( k, false );
                 }
+            }
+
+            else if( kbmx && kbmx->hasAttribute( "standard" ) )
+            {
+                needsRT = true;
+                setKBM( "", false );
             }
 
             if( needsRT )
@@ -503,19 +534,33 @@ void TuningworkbenchsynthAudioProcessor::retune() {
         if( currentKBMString.length() > 0 )
         {
             k = Tunings::parseKBMData( currentKBMString.toStdString() );
+
+            // Numbers no mapping has: the library would count up to them, or make a scale of that size
+            auto numbers = k.keys;
+            numbers.insert( numbers.end(), { k.count, k.middleNote, k.tuningConstantNote, k.octaveDegrees } );
+            for( auto number : numbers )
+                if( number < -1 || number > 10000 )
+                    throw Tunings::TuningError( "The keyboard mapping has a number above 10000." );
         }
         tuning = Tunings::Tuning( s, k );
+        frequencies.set( tuning );
         for( auto l : tuningListeners )
         {
             l->tuningUpdated( tuning );
         }
+#if ! TWS_HEADLESS
+        updateHostDisplay( ChangeDetails().withNonParameterStateChanged( true ) ); // the tuning is a part of the state
+#endif
     }
     catch( Tunings::TuningError &e )
     {
+#if ! TWS_HEADLESS
         AlertWindow::showMessageBoxAsync( AlertWindow::AlertIconType::WarningIcon,
                                           "Error Applying Tuning",
                                           e.what(),
-                                          "OK" );
+                                          "OK",
+                                          getActiveEditor() );
+#endif
     }
 }
 
