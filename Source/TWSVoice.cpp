@@ -666,6 +666,7 @@ void TWSSynthesiser::handleController( int chan, int cont, int val )
 
 void TWSSynthesiser::setCurrentPlaybackSampleRate( double newRate )
 {
+    const bool rateChanged = newRate != getSampleRate();
     Synthesiser::setCurrentPlaybackSampleRate( newRate );
 
     if( lineL.size() < newRate * MAX_DELAY_TIME + 100 )
@@ -674,6 +675,10 @@ void TWSSynthesiser::setCurrentPlaybackSampleRate( double newRate )
         lineR.resize( newRate * MAX_DELAY_TIME + 100 );
         clearDelay();
     }
+
+    // A voice that is still releasing has positions for the pluck's line as long as it was at the old rate
+    if( rateChanged )
+        reset();
 }
 
 void TWSSynthesiser::reset()
